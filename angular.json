@@ -29,6 +29,18 @@
             ],
             "styles": [
               "src/styles.css"
+            ],
+            "budgets": [
+              {
+                "type": "initial",
+                "maximumWarning": "500kB",
+                "maximumError": "1MB"
+              },
+              {
+                "type": "anyComponentStyle",
+                "maximumWarning": "20kB",
+                "maximumError": "40kB"
+              }
             ]
           },
           "configurations": {
