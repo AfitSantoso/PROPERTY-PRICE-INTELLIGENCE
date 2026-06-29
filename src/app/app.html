@@ -1,0 +1,479 @@
+<div class="app-container">
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-logo">
+      <span class="logo-text-primary">SPEEDHOME</span>
+      <span class="logo-text-secondary">PROPERTY PRICE INTELLIGENCE</span>
+    </div>
+    <div class="header-tag">MALAYSIA RENTAL MARKET ANALYTICS</div>
+  </header>
+
+  <main class="app-content">
+    <!-- Search & Input Area -->
+    <section class="search-section">
+      <div class="search-card">
+        <h1>Analyze Speedhome Rental Market</h1>
+        <p class="search-sub">Enter a Speedhome search URL (e.g., <code>https://speedhome.com/rent/mont-kiara</code>) or type an area/apartment name below.</p>
+        
+        <div class="search-box-wrapper">
+          <div class="search-input-container">
+            <input 
+              type="text" 
+              class="search-input" 
+              placeholder="Search area (e.g. Mont Kiara, Sentul, Cyberjaya) or paste URL..." 
+              [value]="searchQuery()"
+              (input)="onSearchInput($event)"
+              (keydown)="onSearchKeydown($event)"
+              autocomplete="off"
+            />
+            
+            <!-- Suggestions Dropdown -->
+            @if (suggestions().length > 0) {
+              <div class="suggestions-dropdown">
+                @for (sug of suggestions(); track sug.slug) {
+                  <div class="suggestion-item" (click)="selectSuggestion(sug)">
+                    <span class="sug-name">{{ sug.name }}</span>
+                    <span class="sug-slug">/rent/{{ sug.slug }}</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          
+          <button class="search-btn" [disabled]="loading()" (click)="triggerSearch()">
+            @if (loading()) {
+              <span>Scraping...</span>
+            } @else {
+              <span>Analyze Price</span>
+            }
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="error-banner">
+            <div class="error-title">Analysis Failed</div>
+            <div class="error-desc">{{ errorMsg() }}</div>
+          </div>
+        }
+      </div>
+    </section>
+
+    @if (loading()) {
+      <div class="loading-container">
+        <div class="spinner"></div>
+        <p class="loading-text">Extracting public listings from SPEEDHOME...</p>
+        <p class="loading-subtext">This uses headless Chrome browser simulation to respect Cloudflare challenge verification and robots.txt rules.</p>
+      </div>
+    }
+
+    <!-- Main Results Dashboard -->
+    @if (!loading() && data()) {
+      <section class="results-section">
+        <!-- Area Details & KPI Cards -->
+        <div class="section-title-bar">
+          <div>
+            <h2>Market Report: {{ data()?.areaName }}</h2>
+            <p class="source-info">Source: <a [href]="data()?.url" target="_blank" class="speedhome-link">SPEEDHOME Public Listings</a> • Mode: <span class="badge">{{ data()?.source === 'cache' ? 'Cached' : 'Live Crawled' }}</span></p>
+          </div>
+          <div class="action-buttons">
+            <button class="btn btn-secondary" (click)="pinCurrentData()">
+              {{ isPinned() ? 'Pinned' : 'Pin for Comparison' }}
+            </button>
+            <button class="btn btn-primary" (click)="downloadExcel()">
+              Download Excel Report
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-title">Total Listings Found</div>
+            <div class="kpi-value">{{ data()?.listingsCount }}</div>
+            <div class="kpi-desc">Active listings on SPEEDHOME</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-title">Avg Monthly Rent</div>
+            <div class="kpi-value">RM {{ getOverallAveragePrice() }}</div>
+            <div class="kpi-desc">Across all rental units</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-title">Median Monthly Rent</div>
+            <div class="kpi-value">RM {{ getOverallMedianPrice() }}</div>
+            <div class="kpi-desc">Middle market rent price</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-title">Fair Market Price</div>
+            <div class="kpi-value">RM {{ getOverallFairPrice() }}</div>
+            <div class="kpi-desc">Trimmed middle-range estimate</div>
+          </div>
+        </div>
+
+        <!-- Price Summary Table -->
+        <div class="dashboard-card">
+          <h3 class="card-title">Price Summary by Unit Type Segment</h3>
+          <p class="card-subtitle">Aggregated metrics based on room count and unit types detected in the listings.</p>
+          
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Unit Type Segment</th>
+                  <th class="text-right">Listings Count</th>
+                  <th class="text-right">Average (RM)</th>
+                  <th class="text-right">Median (RM)</th>
+                  <th class="text-right">Mode (RM)</th>
+                  <th class="text-right">Fair Price (RM)</th>
+                  <th class="text-right">Avg Size (sqft)</th>
+                  <th class="text-right">Price per Sqft (RM)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of data()?.summary; track row.segment) {
+                  <tr>
+                    <td><strong>{{ row.segment }}</strong></td>
+                    <td class="text-right">{{ row.count }}</td>
+                    <td class="text-right">RM {{ row.averagePrice | number:'1.0-0' }}</td>
+                    <td class="text-right">RM {{ row.medianPrice | number:'1.0-0' }}</td>
+                    <td class="text-right">RM {{ row.modePrice | number:'1.0-0' }}</td>
+                    <td class="text-right">RM {{ row.fairPrice | number:'1.0-0' }}</td>
+                    <td class="text-right">{{ row.averageSizeSqft ? (row.averageSizeSqft | number:'1.0-0') : 'N/A' }} sqft</td>
+                    <td class="text-right">
+                      @if (row.averageSizeSqft && row.fairPrice) {
+                        RM {{ (row.fairPrice / row.averageSizeSqft) | number:'1.2-2' }}
+                      } @else {
+                        N/A
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabs Navigation -->
+        <div class="tabs-header">
+          <button class="tab-btn" [class.active]="activeTab() === 'listings'" (click)="activeTab.set('listings')">Unit Listings</button>
+          <button class="tab-btn" [class.active]="activeTab() === 'charts'" (click)="activeTab.set('charts')">Visual Insights</button>
+          <button class="tab-btn" [class.active]="activeTab() === 'roi'" (click)="activeTab.set('roi')">ROI Calculator</button>
+          <button class="tab-btn" [class.active]="activeTab() === 'compare'" (click)="activeTab.set('compare')">Comparison Mode @if(pinnedData()){ <span class="pill-badge">Pin Ready</span> }</button>
+        </div>
+
+        <!-- TAB CONTENT: UNIT LISTINGS -->
+        @if (activeTab() === 'listings') {
+          <div class="dashboard-card tab-content">
+            <div class="table-filters-bar">
+              <div class="search-filter-box">
+                <input 
+                  type="text" 
+                  class="filter-search-input" 
+                  placeholder="Filter by title or address..." 
+                  [value]="searchListingsQuery()"
+                  (input)="onListingsSearch($event)"
+                />
+              </div>
+              <div class="dropdown-filters">
+                <div class="filter-group">
+                  <label>Unit Segment</label>
+                  <select (change)="onSegmentFilterChange($event)">
+                    <option value="All">All Segments</option>
+                    <option value="Studio">Studio</option>
+                    <option value="1BR">1BR</option>
+                    <option value="2BR">2BR</option>
+                    <option value="3BR">3BR</option>
+                    <option value="4+BR">4+BR</option>
+                    <option value="Room">Room</option>
+                  </select>
+                </div>
+
+                <div class="filter-group">
+                  <label>Furnishing</label>
+                  <select (change)="onFurnishingFilterChange($event)">
+                    <option value="All">All Furnishings</option>
+                    <option value="Fully Furnished">Fully Furnished</option>
+                    <option value="Partially Furnished">Partially Furnished</option>
+                    <option value="Unfurnished">Unfurnished</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="sortable" (click)="toggleSort('title')">Title Listing @if(sortColumn() === 'title'){ <span>{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span> }</th>
+                    <th>Location / Area</th>
+                    <th class="sortable" (click)="toggleSort('roomType')">Room Type @if(sortColumn() === 'roomType'){ <span>{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span> }</th>
+                    <th class="text-right sortable" (click)="toggleSort('priceMonthly')">Monthly Rent (RM) @if(sortColumn() === 'priceMonthly'){ <span>{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span> }</th>
+                    <th class="text-right">Annual Rent (RM)</th>
+                    <th class="text-right sortable" (click)="toggleSort('sizeSqft')">Size (sqft) @if(sortColumn() === 'sizeSqft'){ <span>{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span> }</th>
+                    <th>Furnishing</th>
+                    <th class="text-center">Link</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (unit of getFilteredListings(); track unit.id) {
+                    <tr>
+                      <td><div class="listing-title-cell">{{ unit.title }}</div></td>
+                      <td><div class="listing-loc-cell" [title]="unit.location">{{ unit.location }}</div></td>
+                      <td>{{ unit.roomType }}</td>
+                      <td class="text-right font-semibold">RM {{ unit.priceMonthly | number }}</td>
+                      <td class="text-right text-gray-muted">RM {{ unit.priceYearly | number }}</td>
+                      <td class="text-right">{{ unit.sizeSqft ? (unit.sizeSqft | number) + ' sqft' : 'N/A' }}</td>
+                      <td>
+                        <span class="furnish-badge" [class]="getFurnishClass(unit.furnishing)">
+                          {{ unit.furnishing }}
+                        </span>
+                      </td>
+                      <td class="text-center">
+                        <a [href]="unit.link" target="_blank" class="action-link-btn">Verify ↗</a>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="8" class="text-center py-8 text-gray-muted">No listings match the selected filters.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        <!-- TAB CONTENT: VISUAL CHARTS -->
+        @if (activeTab() === 'charts') {
+          <div class="dashboard-card tab-content">
+            <h3 class="card-title">Market Visualizations</h3>
+            <p class="card-subtitle">Graphical representation of rental patterns across unit segments and furnishing type.</p>
+
+            <div class="charts-container-grid">
+              <!-- Segment Rent Chart -->
+              <div class="chart-box">
+                <h4>Average Monthly Rental by Segment (RM)</h4>
+                <div class="chart-canvas-wrapper">
+                  <div class="custom-bar-chart">
+                    @for (row of data()?.summary; track row.segment) {
+                      <div class="chart-bar-row">
+                        <div class="chart-label">{{ row.segment }}</div>
+                        <div class="chart-bar-track">
+                          <div class="chart-bar-fill" [style.width.%]="getBarWidthPercentage(row.averagePrice)">
+                            <span class="bar-value">RM {{ row.averagePrice }}</span>
+                          </div>
+                        </div>
+                        <div class="chart-count-label">({{ row.count }} units)</div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- Furnishing Rent Distribution -->
+              <div class="chart-box">
+                <h4>Average Monthly Rental by Furnishing Status</h4>
+                <div class="chart-canvas-wrapper">
+                  <div class="custom-bar-chart">
+                    @for (furn of getFurnishingAverages(); track furn.name) {
+                      <div class="chart-bar-row">
+                        <div class="chart-label">{{ furn.name }}</div>
+                        <div class="chart-bar-track">
+                          <div class="chart-bar-fill accent-bar" [style.width.%]="getBarWidthPercentage(furn.averagePrice)">
+                            <span class="bar-value">RM {{ furn.averagePrice | number:'1.0-0' }}</span>
+                          </div>
+                        </div>
+                        <div class="chart-count-label">({{ furn.count }} units)</div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB CONTENT: ROI CALCULATOR -->
+        @if (activeTab() === 'roi') {
+          <div class="dashboard-card tab-content">
+            <h3 class="card-title">Real Estate ROI Yield Calculator</h3>
+            <p class="card-subtitle">Calculate potential rental yield, mortgage payment, and cash flow for an apartment in {{ data()?.areaName }}.</p>
+
+            <div class="roi-layout-grid">
+              <div class="roi-inputs-pane">
+                <h4 class="pane-title">Calculator Inputs</h4>
+                
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label>Target Unit Type for ROI</label>
+                    <select [value]="roiSelectedSegment()" (change)="onRoiSegmentChange($event)">
+                      @for (row of data()?.summary; track row.segment) {
+                        <option [value]="row.segment">{{ row.segment }} (Avg: RM {{ row.fairPrice }})</option>
+                      }
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label>Assumed Monthly Rent (RM)</label>
+                    <input type="number" [value]="roiAssumedRent()" (input)="onRoiRentChange($event)" />
+                  </div>
+
+                  <div class="form-group">
+                    <label>Property Purchase Price (RM)</label>
+                    <input type="number" [value]="roiPurchasePrice()" (input)="onRoiInput($event, 'purchase')" />
+                  </div>
+
+                  <div class="form-group">
+                    <label>Downpayment (%)</label>
+                    <input type="number" [value]="roiDownpaymentPct()" (input)="onRoiInput($event, 'downpayment')" />
+                  </div>
+
+                  <div class="form-group">
+                    <label>Mortgage Interest Rate (%)</label>
+                    <input type="number" step="0.1" [value]="roiInterestRate()" (input)="onRoiInput($event, 'interest')" />
+                  </div>
+
+                  <div class="form-group">
+                    <label>Loan Tenure (Years)</label>
+                    <input type="number" [value]="roiLoanTenure()" (input)="onRoiInput($event, 'tenure')" />
+                  </div>
+
+                  <div class="form-group col-span-2">
+                    <label>Estimated Monthly Expenses (RM) <small>(Maintenance fee, insurance, tax, etc.)</small></label>
+                    <input type="number" [value]="roiMonthlyExpenses()" (input)="onRoiInput($event, 'expenses')" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="roi-results-pane">
+                <h4 class="pane-title">Financial Summary</h4>
+                
+                <div class="roi-results-grid">
+                  <div class="roi-res-card highlight">
+                    <div class="roi-res-lbl">Gross Rental Yield</div>
+                    <div class="roi-res-val">{{ getGrossYield() | number:'1.2-2' }}%</div>
+                    <div class="roi-res-sub">Annual Rent / Purchase Price</div>
+                  </div>
+
+                  <div class="roi-res-card highlight">
+                    <div class="roi-res-lbl">Net Rental Yield</div>
+                    <div class="roi-res-val">{{ getNetYield() | number:'1.2-2' }}%</div>
+                    <div class="roi-res-sub">(Annual Rent - Expenses) / Purchase Price</div>
+                  </div>
+
+                  <div class="roi-res-card">
+                    <div class="roi-res-lbl">Monthly Mortgage Payment</div>
+                    <div class="roi-res-val">RM {{ getMonthlyMortgage() | number:'1.0-0' }}</div>
+                    <div class="roi-res-sub">Principal & Interest</div>
+                  </div>
+
+                  <div class="roi-res-card" [class.positive-flow]="getNetCashFlow() > 0" [class.negative-flow]="getNetCashFlow() <= 0">
+                    <div class="roi-res-lbl">Net Monthly Cash Flow</div>
+                    <div class="roi-res-val">RM {{ getNetCashFlow() | number:'1.0-0' }}</div>
+                    <div class="roi-res-sub">Rent - Mortgage - Expenses</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB CONTENT: COMPARISON MODE -->
+        @if (activeTab() === 'compare') {
+          <div class="dashboard-card tab-content">
+            <h3 class="card-title">Side-by-Side Area Comparison</h3>
+            
+            @if (!pinnedData()) {
+              <div class="compare-empty-state">
+                <p>No area is currently pinned. Please click the <strong>"Pin for Comparison"</strong> button at the top right first, then search for another area to compare them side-by-side.</p>
+              </div>
+            } @else {
+              <div class="comparison-active-header">
+                <div>
+                  Comparing Pinned Area <strong>{{ pinnedData()?.areaName }}</strong> with Current Area <strong>{{ data()?.areaName }}</strong>
+                </div>
+                <button class="btn btn-secondary btn-sm" (click)="clearPinnedData()">Reset Comparison</button>
+              </div>
+
+              <div class="table-container mt-4">
+                <table class="data-table comparison-table">
+                  <thead>
+                    <tr>
+                      <th>Segment</th>
+                      <th class="pinned-col text-center">{{ pinnedData()?.areaName }} (Pinned)</th>
+                      <th class="current-col text-center">{{ data()?.areaName }} (Current)</th>
+                      <th class="text-center">Variance (RM)</th>
+                      <th class="text-center">Variance (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (segment of ['Studio', '1BR', '2BR', '3BR', '4+BR', 'Room']; track segment) {
+                      @let pinSeg = getSegmentSummary(pinnedData(), segment);
+                      @let curSeg = getSegmentSummary(data(), segment);
+                      @if (pinSeg || curSeg) {
+                        <tr>
+                          <td><strong>{{ segment }} Fair Price</strong></td>
+                          <td class="pinned-col text-center">
+                            {{ pinSeg ? 'RM ' + (pinSeg.fairPrice | number) : 'N/A' }}
+                          </td>
+                          <td class="current-col text-center">
+                            {{ curSeg ? 'RM ' + (curSeg.fairPrice | number) : 'N/A' }}
+                          </td>
+                          <td class="text-center font-semibold">
+                            @if (pinSeg && curSeg) {
+                              <span [class.var-plus]="curSeg.fairPrice > pinSeg.fairPrice" [class.var-minus]="curSeg.fairPrice < pinSeg.fairPrice">
+                                {{ curSeg.fairPrice >= pinSeg.fairPrice ? '+' : '' }}RM {{ (curSeg.fairPrice - pinSeg.fairPrice) | number }}
+                              </span>
+                            } @else {
+                              N/A
+                            }
+                          </td>
+                          <td class="text-center font-semibold">
+                            @if (pinSeg && curSeg && pinSeg.fairPrice > 0) {
+                              <span [class.var-plus]="curSeg.fairPrice > pinSeg.fairPrice" [class.var-minus]="curSeg.fairPrice < pinSeg.fairPrice">
+                                {{ curSeg.fairPrice >= pinSeg.fairPrice ? '+' : '' }}{{ ((curSeg.fairPrice - pinSeg.fairPrice) / pinSeg.fairPrice * 100) | number:'1.1-1' }}%
+                              </span>
+                            } @else {
+                              N/A
+                            }
+                          </td>
+                        </tr>
+                        <tr>
+                          <td><span class="sub-label">{{ segment }} Avg Size</span></td>
+                          <td class="pinned-col text-center text-gray-muted">
+                            {{ pinSeg?.averageSizeSqft ? (pinSeg?.averageSizeSqft | number) + ' sqft' : 'N/A' }}
+                          </td>
+                          <td class="current-col text-center text-gray-muted">
+                            {{ curSeg?.averageSizeSqft ? (curSeg?.averageSizeSqft | number) + ' sqft' : 'N/A' }}
+                          </td>
+                          <td class="text-center text-gray-muted">
+                            @if (pinSeg?.averageSizeSqft && curSeg?.averageSizeSqft) {
+                              <span>{{ (curSeg?.averageSizeSqft || 0) >= (pinSeg?.averageSizeSqft || 0) ? '+' : '' }}{{ ((curSeg?.averageSizeSqft || 0) - (pinSeg?.averageSizeSqft || 0)) | number }} sqft</span>
+                            } @else {
+                              N/A
+                            }
+                          </td>
+                          <td class="text-center text-gray-muted">
+                            @if (pinSeg?.averageSizeSqft && curSeg?.averageSizeSqft && (pinSeg?.averageSizeSqft || 0) > 0) {
+                              <span>{{ (curSeg?.averageSizeSqft || 0) >= (pinSeg?.averageSizeSqft || 0) ? '+' : '' }}{{ (((curSeg?.averageSizeSqft || 0) - (pinSeg?.averageSizeSqft || 0)) / (pinSeg?.averageSizeSqft || 1) * 100) | number:'1.1-1' }}%</span>
+                            } @else {
+                              N/A
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+  </main>
+
+  <footer class="app-footer">
+    <p>SPEEDHOME Property Price Intelligence App • Designed for rental analysis in Malaysia</p>
+    <p class="footer-note">This dashboard extracts public rent listing data using custom Node.js crawlers obeying robots.txt regulations.</p>
+  </footer>
+</div>
